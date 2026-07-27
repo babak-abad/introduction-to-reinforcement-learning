@@ -1,165 +1,183 @@
 # Introduction to Reinforcement Learning
 
-A hands-on introduction to **reinforcement learning** built around a tabular **Q-learning** agent that learns to solve OpenAI/Gymnasium's [Frozen Lake](https://gymnasium.farama.org/environments/toy_text/frozen_lake/) environment. The agent starts knowing nothing, explores a frozen 4×4 pond by trial and error, and gradually learns a policy that reliably guides it from the start tile to the goal without falling into a hole.
+A hands-on introduction to reinforcement learning with **tabular Q-learning** on the classic
+**Frozen Lake** environment. The project trains an epsilon-greedy Q-learning agent, measures its
+success rate during training, plots a learning curve, visualises the learned greedy policy and
+Q-table, and animates the trained agent navigating the frozen lake.
 
-The repository contains the full learning pipeline: training, evaluation, plotting, policy/Q-table visualisation, and a live animation of the trained agent.
+The environment is the 4×4 **Frozen Lake** from [Gymnasium](https://gymnasium.farama.org/) — a grid
+of 16 states (Start, Frozen, Hole, Goal) where the agent must cross from the start tile to the goal
+without falling into a hole. With the slippery surface enabled, chosen actions succeed only part of
+the time, which makes the problem genuinely stochastic.
 
----
+## Features
 
-## Table of Contents
+- **Tabular Q-learning agent** with an epsilon-greedy exploration policy.
+- **Dual-environment training** — runs the full pipeline for *both* the slippery (stochastic) and the
+  non-slippery (deterministic) Frozen Lake, saving a separate Q-table for each.
+- **Training loop** that records per-episode rewards and evaluates the success rate every 500
+  episodes.
+- **Separate diagrams** — a learning curve and a success-rate figure are saved independently for
+  each environment (4 diagrams in total).
+- **Q-table depiction** — each learned Q-table is rendered as an annotated heatmap and saved as a
+  PNG (2 depictions in total).
+- **Policy and Q-table visualisation** rendered as an arrow grid plus a per-state Q-value listing.
+- **Animation** that plays back one greedy episode in a live Gymnasium render window for each
+  trained model.
+- **Persisted Q-table** saved to and loaded from a pickle file, so an agent can be trained once and
+  replayed many times.
+- **Centralised configuration** — every tunable value lives in one settings module.
 
-- [How it works](#how-it-works)
-- [Project structure](#project-structure)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Configuration](#configuration)
-- [Results](#results)
-- [Resources & license](#resources--license)
-
----
-
-## How it works
-
-### Q-learning in one paragraph
-
-Q-learning is a **model-free, value-based** reinforcement-learning algorithm. For every possible (state, action) pair it maintains an estimate `Q(s, a)` of the *expected long-term reward* of taking action `a` in state `s`, and then acting optimally thereafter. After each step the agent updates one entry using the **temporal-difference (TD) update rule**:
+## Project Structure
 
 ```
-Q(s, a)  ←  Q(s, a) + α · [ r + γ · max_a' Q(s', a') − Q(s, a) ]
+introduction-to-reinforcement-learning/
+├── requirements.txt       # Pinned Python dependencies
+├── outputs/               # All generated artifacts (Q-tables, diagrams)
+│   ├── q_table_slippery.pkl            # Trained Q-table (slippery env)
+│   ├── q_table_non_slippery.pkl        # Trained Q-table (non-slippery env)
+│   ├── learning_curve_slippery.png     # Learning curve (slippery env)
+│   ├── learning_curve_non_slippery.png # Learning curve (non-slippery env)
+│   ├── success_rate_slippery.png       # Success rate (slippery env)
+│   ├── success_rate_non_slippery.png   # Success rate (non-slippery env)
+│   ├── q_table_slippery.png            # Q-table heatmap (slippery env)
+│   └── q_table_non_slippery.png        # Q-table heatmap (non-slippery env)
+└── src/
+    ├── __init__.py        # Package marker
+    ├── config.py          # Central settings module (all tunables)
+    ├── agent.py           # QLearningAgent class
+    ├── train.py           # Training loop + Q-table save/load
+    ├── utils.py           # Environment factory and evaluation helpers
+    ├── animate.py         # Live playback of a trained agent
+    ├── plot_results.py    # Learning-curve and success-rate plotters
+    ├── visulize_policy.py # Policy + Q-table text/heatmap visualisation
+    └── main.py            # Dual-environment pipeline entry point
 ```
 
-where `α` is the learning rate, `γ` the discount factor, `r` the immediate reward, and `s'` the next state. Over thousands of episodes this recursion drives the Q-values toward the optimal action-value function `Q*`, and the agent simply picks, in each state, the action with the largest `Q`.
+## Requirements
 
-### Exploration
-
-Action selection follows an **epsilon-greedy (ε-greedy)** policy: with probability `ε` the agent explores by taking a random action, otherwise it exploits its current knowledge (`argmax` of the Q-row). This balances discovering new routes with reinforcing the best one found so far.
-
-### The environment — Frozen Lake
-
-A 4×4 grid (`SFFF`/`FHFH`/`FFFH`/`HFFG`) with 16 discrete states and 4 discrete actions (left, down, right, up). `is_slippery=True` makes each action stochastic — the agent may slip perpendicular to its intended direction — so even the optimal policy is not guaranteed to succeed on every run.
-
-| Symbol | Meaning |
-|:---:|---|
-| `S` | Start tile |
-| `F` | Frozen surface (safe) |
-| `H` | Hole (terminal — episode fails) |
-| `G` | Goal (terminal — episode succeeds, reward +1) |
-
-Reward is **sparse**: `+1` for reaching the goal, `0` everywhere else (including falling into a hole).
-
----
-
-## Project structure
-
-All runnable source lives under `src/`. Settings are centralised in one module — no hyper-parameters are hard-coded elsewhere (see [Configuration](#configuration)).
-
-| File | Description |
-|---|---|
-| `src/main.py` | Full pipeline entry point: trains, evaluates, plots the learning curve, prints the policy and Q-table, then animates the agent. |
-| `src/agent.py` | The `QLearningAgent` class — Q-table storage, ε-greedy action selection, the TD update step, and greedy-policy extraction. |
-| `src/train.py` | The training loop (`train()`), periodic success-rate evaluation, and pickle-based save/load of the Q-table. Runnable as a script. |
-| `src/utils.py` | Environment factory (`make_env`), single-episode roll-out (`test_episode`), and success-rate estimation (`compute_success_rate`). |
-| `src/animate.py` | Loads a pickled Q-table and plays one greedy episode in a live window. Runnable as a script. |
-| `src/config.py` | Central settings module: environment name, state/action sizes, hyper-parameters, persistence paths, animation FPS. |
-| `src/plot_results.py` | Stand-alone script that trains and produces the `learning_curve.png` figure. |
-| `src/visulize_policy.py` | Stand-alone script that prints the greedy policy (arrow grid) and the learned Q-table. |
-| `requirements.txt` | Pinned Python dependencies. |
-
----
+- Python 3.9+
+- The dependencies listed in `requirements.txt` (NumPy, Gymnasium, Matplotlib, pygame-ce and their
+  transitive dependencies).
 
 ## Installation
 
-**Requirements:** Python 3.10+ (the project uses modern Gymnasium 1.x APIs).
+Clone the repository and install the dependencies into a virtual environment:
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/babak-abad/introduction-to-reinforcement-learning.git
 cd introduction-to-reinforcement-learning
-
-# 2. (Recommended) create and activate a virtual environment
 python -m venv .venv
-.venv\Scripts\activate        # Windows
-# source .venv/bin/activate   # macOS / Linux
-
-# 3. Install dependencies
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt
 ```
 
----
-
 ## Usage
 
-### Run the complete pipeline (train → evaluate → plot → visualise → animate)
+The simplest way to run everything end to end is the dual-environment pipeline entry point. For
+**each** of the slippery and non-slippery Frozen Lake environments it trains the agent (20,000
+episodes by default), saves the Q-table, saves a learning-curve figure, saves a success-rate
+figure, saves a Q-table heatmap depiction, and finally animates the trained agent in a live
+Gymnasium window:
 
 ```bash
 python src/main.py
 ```
 
-This will:
-1. train the agent for 10 000 episodes,
-2. print the final success rate,
-3. save `learning_curve.png`,
-4. print the greedy policy and the learned Q-table to the console,
-5. open a window and animate the trained agent.
+All artifacts are written to the `outputs/` directory. The individual scripts can also be run on
+their own.
 
-### Train only (and save the Q-table)
+### Train the agent
 
-```bash
-python src/train.py --episodes 10000 --out q_table.pkl
-```
-
-### Animate an already-trained agent
+Run the training loop for the configured number of episodes. Use `--slippery` to toggle the
+environment type (it defaults to the value in `config.py`):
 
 ```bash
-python src/animate.py --load q_table.pkl --fps 2.5
+python src/train.py --slippery True
+python src/train.py --slippery False
 ```
 
-### Generate just the learning-curve figure
+Optional flags let you override the number of episodes and the output path:
 
 ```bash
-python src/plot_results.py
+python src/train.py --episodes 20000 --out outputs/q_table_non_slippery.pkl
 ```
 
-### Print the learned policy and Q-table
+### Plot the learning curve and success rate
+
+Train (if needed) and save a learning-curve figure and a success-rate figure. Two independent
+diagrams are produced per environment:
+
+```bash
+python src/plot_results.py --slippery True
+python src/plot_results.py --slippery False
+```
+
+### Visualise the policy and Q-table
+
+Print the greedy policy as an arrow grid and the learned Q-values per state:
 
 ```bash
 python src/visulize_policy.py
 ```
 
----
+### Animate the trained agent
+
+Play back one greedy episode in a live Gymnasium window, loading a saved Q-table (train first if
+no table exists yet). Run once per model:
+
+```bash
+python src/animate.py --load outputs/q_table_slippery.pkl --slippery True
+python src/animate.py --load outputs/q_table_non_slippery.pkl --slippery False
+```
+
+Adjust the playback speed with `--fps`:
+
+```bash
+python src/animate.py --load outputs/q_table_non_slippery.pkl --fps 5 --slippery False
+```
 
 ## Configuration
 
-All tunable values live in `src/config.py` — change them in one place to alter behaviour project-wide.
+All tunable values are defined in `src/config.py` so that behaviour can be changed in a single
+place. No values are hard-coded in the source modules.
 
-| Setting | Default | Description |
-|---|:---:|---|
-| `ENV_NAME` | `FrozenLake-v1` | Gymnasium environment identifier. |
-| `IS_SLIPPERY` | `True` | Whether actions are stochastic (ice is slippery). |
-| `N_STATES` | `16` | Number of discrete states (4×4 grid). |
-| `N_ACTIONS` | `4` | Number of discrete actions (left/down/right/up). |
-| `ALPHA` | `0.1` | Learning rate `α`. |
-| `GAMMA` | `0.99` | Discount factor `γ`. |
-| `EPSILON` | `0.1` | Exploration probability `ε`. |
-| `EPISODES` | `10000` | Number of training episodes. |
-| `TEST_EPISODES` | `100` | Episodes used for each success-rate evaluation. |
-| `Q_TABLE_PATH` | `q_table.pkl` | Pickle file for the trained Q-table. |
-| `ANIMATION_FPS` | `2.5` | Playback speed (frames per second) for the animation. |
+| Setting            | Default         | Description                                                   |
+| ------------------ | --------------- | ------------------------------------------------------------- |
+| `ENV_NAME`         | `FrozenLake-v1` | Gymnasium environment identifier.                             |
+| `IS_SLIPPERY`      | `True`          | Whether the ice is slippery (stochastic transitions).         |
+| `N_STATES`         | `16`            | Number of discrete states (4×4 grid).                         |
+| `N_ACTIONS`        | `4`             | Number of discrete actions (left, down, right, up).           |
+| `ALPHA`            | `0.1`           | Q-learning learning rate.                                     |
+| `GAMMA`            | `0.99`          | Discount factor for future rewards.                           |
+| `EPSILON`          | `0.1`           | Exploration rate for the epsilon-greedy policy.               |
+| `EPISODES`         | `20000`         | Number of training episodes per environment.                  |
+| `TEST_EPISODES`    | `100`           | Number of greedy episodes used to evaluate the success rate.  |
+| `OUTPUT_DIR`       | `outputs`       | Directory where all generated artifacts are written.          |
+| `Q_TABLE_SLIPPERY_PATH` | `outputs/q_table_slippery.pkl` | Q-table for the slippery env. |
+| `Q_TABLE_NON_SLIPPERY_PATH` | `outputs/q_table_non_slippery.pkl` | Q-table for the non-slippery env. |
+| `ANIMATION_FPS`    | `2.5`           | Playback speed (frames per second) used by `animate.py`.      |
 
----
+## How It Works
 
-## Results
+The agent maintains a table of Q-values — one row per state, one column per action — that estimates
+the expected long-term reward of taking each action in each state. During training it follows an
+**epsilon-greedy policy**: with probability `EPSILON` it picks a random action to explore, otherwise
+it picks the action with the highest Q-value for the current state.
 
-After a full training run the repository contains:
+After each step it applies the temporal-difference Q-learning update:
 
-- **`learning_curve.png`** — two-panel figure: total reward per episode (with a 100-episode moving average) on top, and the success rate evaluated every 500 episodes on the bottom.
-- **`q_table.pkl`** — the trained 16×4 Q-table, pickled so it can be re-loaded for animation or further analysis without retraining.
+```
+Q(s, a) <- Q(s, a) + alpha * (reward + gamma * max_a' Q(s', a') - Q(s, a))
+```
 
-With the default settings (`is_slippery=True`, 10 000 episodes) the agent typically reaches a success rate in the 0.70–0.85 range — high, but not perfect, reflecting the irreducible stochasticity of the slippery ice.
+where `s` is the current state, `a` the action taken, `s'` the resulting next state, and the
+`max_a' Q(s', a')` term is the best estimated value of the next state (zero for terminal states).
+Over many episodes the Q-values converge toward the optimal action-value function, and the greedy
+policy derived from them becomes the optimal crossing strategy.
 
----
+## License
 
-## Resources & license
-
-- **Companion repository:** [github.com/babak-abad/introduction-to-reinforcement-learning](https://github.com/babak-abad/introduction-to-reinforcement-learning)
-- **Full attribution** for every third-party library used by this project — including authors and explicit licences — is maintained in [`RESOURCES.md`](RESOURCES.md).
+See the repository's license file for terms. Third-party library attributions are listed in
+[`RESOURCES.md`](RESOURCES.md).

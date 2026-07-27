@@ -1,7 +1,13 @@
+import matplotlib
+
+matplotlib.use('Agg')  # non-interactive so figures save without a window
+
+import matplotlib.pyplot as plt
 import numpy as np
 from agent import QLearningAgent
 from utils import make_env
 from config import N_STATES, N_ACTIONS
+from plot_results import save_figure
 
 # Action symbols (L=left, D=down, R=right, U=up)
 ACTION_SYMBOLS = ['←', '↓', '→', '↑']
@@ -77,6 +83,67 @@ def print_q_table(agent):
         else:
             best = np.argmax(q_vals)
             print(f"State {state:2d} ({cell_type}): {q_vals}  -> best: {ACTION_SYMBOLS[best]}")
+
+
+def plot_q_table(agent, save_path, title='Learned Q-table', show=False,
+                 cmap='viridis'):
+    """
+    Depict the learned Q-table as an annotated heatmap and save it.
+
+    Each row is a state (0..15), each column an action (L, D, R, U). The
+    best (greedy) action per state is highlighted with a marker, and every
+    cell is annotated with its rounded Q-value.
+
+    Args:
+        agent (QLearningAgent): the trained agent whose Q-table is depicted.
+        save_path (str): path to save the PNG figure.
+        title (str): figure title.
+        show (bool): if True, call plt.show() (blocks until closed).
+        cmap (str): matplotlib colormap for the heatmap.
+
+    Returns:
+        str: the path the figure was saved to.
+    """
+    q = np.array(agent.q_table)
+    policy = np.argmax(q, axis=1)
+
+    fig, ax = plt.subplots(figsize=(6, 9))
+    im = ax.imshow(q, aspect='auto', cmap=cmap)
+
+    action_labels = ['L', 'D', 'R', 'U']
+    ax.set_xticks(range(N_ACTIONS))
+    ax.set_xticklabels(action_labels)
+    ax.set_yticks(range(N_STATES))
+    ax.set_yticklabels([f'{i}' for i in range(N_STATES)])
+    ax.set_xlabel('Action')
+    ax.set_ylabel('State')
+    ax.set_title(title)
+
+    # Annotate every cell with its value; mark the greedy action in bold red.
+    vmax = float(q.max()) if q.max() != 0 else 1.0
+    for state in range(N_STATES):
+        for action in range(N_ACTIONS):
+            value = q[state, action]
+            row = state // 4
+            col = state % 4
+            cell_type = GRID_LAYOUT[row][col]
+            # Choose text colour for contrast against the colormap.
+            text_colour = 'white' if value < vmax * 0.6 else 'black'
+            marker = ''
+            if action == policy[state] and cell_type not in ('H', 'G'):
+                marker = ' *'
+            ax.text(action, state, f'{value:.2f}{marker}',
+                    ha='center', va='center', color=text_colour,
+                    fontsize=8,
+                    fontweight='bold' if marker else 'normal')
+
+    fig.colorbar(im, ax=ax, label='Q-value')
+    plt.tight_layout()
+    save_figure(fig, save_path)
+    if show:
+        plt.show()
+    plt.close(fig)
+    return save_path
 
 
 if __name__ == "__main__":

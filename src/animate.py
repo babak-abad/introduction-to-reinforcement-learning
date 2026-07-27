@@ -77,7 +77,7 @@ def animate_agent(agent=None, env=None, load_path=None, fps=None,
 
 if __name__ == "__main__":
     import argparse
-    from config import Q_TABLE_PATH, ANIMATION_FPS
+    from config import Q_TABLE_PATH, ANIMATION_FPS, IS_SLIPPERY
 
     parser = argparse.ArgumentParser(
         description="Animate a trained Frozen Lake agent")
@@ -85,6 +85,9 @@ if __name__ == "__main__":
                         help="Path to the pickled Q-table to animate")
     parser.add_argument('--fps', type=float, default=ANIMATION_FPS,
                         help="Playback frame rate (default: %(default)s)")
+    parser.add_argument('--slippery', type=lambda v: v.lower() in ('1', 'true', 'yes'),
+                        default=IS_SLIPPERY,
+                        help="Whether the ice is slippery (default: config)")
     args = parser.parse_args()
 
     if not os.path.exists(args.load):
@@ -92,4 +95,7 @@ if __name__ == "__main__":
         print("Run `python src/train.py` (or `python src/main.py`) first to train one.")
     else:
         print(f"Loading trained Q-table from '{args.load}'...")
-        animate_agent(load_path=args.load, fps=args.fps)
+        print(f"Environment: is_slippery={args.slippery}")
+        env = make_env(is_slippery=args.slippery, render_mode="human")
+        animate_agent(load_path=args.load, env=env, fps=args.fps)
+        env.close()

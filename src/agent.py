@@ -1,5 +1,6 @@
 import numpy as np
-from config import N_STATES, N_ACTIONS, ALPHA, GAMMA, EPSILON
+from config import (N_STATES, N_ACTIONS, ALPHA, GAMMA, EPSILON,
+                    EPSILON_MIN, EPSILON_DECAY)
 
 class QLearningAgent:
     """
@@ -21,6 +22,8 @@ class QLearningAgent:
         self.alpha = alpha if alpha is not None else ALPHA
         self.gamma = gamma if gamma is not None else GAMMA
         self.epsilon = epsilon if epsilon is not None else EPSILON
+        self.epsilon_min = EPSILON_MIN
+        self.epsilon_decay = EPSILON_DECAY
 
         # Initialise Q-table with zeros
         self.q_table = np.zeros((self.n_states, self.n_actions))
@@ -38,7 +41,12 @@ class QLearningAgent:
         """
         if explore and np.random.random() < self.epsilon:
             return np.random.randint(self.n_actions)
-        return np.argmax(self.q_table[state])
+        # Random tie-breaking among equal-valued actions prevents the agent
+        # from getting stuck on action 0 when the Q-table is all zeros.
+        row = self.q_table[state]
+        max_val = row.max()
+        candidates = np.flatnonzero(row == max_val)
+        return int(np.random.choice(candidates))
 
     def update(self, state, action, reward, next_state, done):
         """
@@ -61,6 +69,12 @@ class QLearningAgent:
         # Update Q-value
         self.q_table[state, action] += self.alpha * td_error
 
+    def decay_epsilon(self):
+        """
+        Decay the exploration rate multiplicatively, flooring at epsilon_min.
+        """
+        self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
+
     def get_policy(self):
         """
         Return the greedy policy (deterministic) derived from the Q-table.
@@ -68,4 +82,13 @@ class QLearningAgent:
         Returns:
             np.ndarray: array of shape (n_states,) with the best action per state.
         """
-        return np.argmax(self.q_table, axis=1)
+        # Random tie-breaking among equal-valued actions (see `act`).
+        q = self.q_table
+        max_vals = q.max(axis=1, keepdims=True)
+        # Mask of all actions that achieve the row maximum.
+        mask = q == max_vals
+        # Pick one of the ties uniformly at random per state.
+        policy = np.empty(self.n_states, dtype=int)
+        for s in range(self.n_states):
+            policy[s] = np.random.choice(np.flatnonzero(mask[s]))
+        return policy

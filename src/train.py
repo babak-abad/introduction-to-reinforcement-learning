@@ -48,9 +48,10 @@ def train(env=None, episodes=None, verbose=True, save_path=None):
         for episode in range(episodes):
             state, _ = env.reset()
             done = False
+            truncated = False
             total_reward = 0
 
-            while not done:
+            while not done and not truncated:
                 action = agent.act(state)
                 next_state, reward, done, truncated, _ = env.step(action)
                 agent.update(state, action, reward, next_state, done)
@@ -59,12 +60,16 @@ def train(env=None, episodes=None, verbose=True, save_path=None):
 
             rewards_history.append(total_reward)
 
+            # Decay exploration rate after each episode.
+            agent.decay_epsilon()
+
             # Evaluate every 500 episodes.
             if episode % 500 == 0 and episode > 0:
                 success_rate = compute_success_rate(agent, env, TEST_EPISODES)
                 success_rates.append((episode, success_rate))
                 if verbose:
-                    print(f"Episode {episode}: success rate = {success_rate:.3f}")
+                    print(f"Episode {episode}: success rate = {success_rate:.3f} "
+                          f"(epsilon = {agent.epsilon:.4f})")
     finally:
         env.close()
 

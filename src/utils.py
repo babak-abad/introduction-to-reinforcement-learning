@@ -34,9 +34,10 @@ def test_episode(agent, env, render=False):
     """
     state, _ = env.reset()
     done = False
+    truncated = False
     total_reward = 0
 
-    while not done:
+    while not done and not truncated:
         action = agent.act(state, explore=False)  # greedy only
         next_state, reward, done, truncated, _ = env.step(action)
         state = next_state
